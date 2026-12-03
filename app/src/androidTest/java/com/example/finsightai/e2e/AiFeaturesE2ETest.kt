@@ -2,6 +2,7 @@ package com.example.finsightai.e2e
 
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -128,7 +129,7 @@ class AiFeaturesE2ETest {
     @Test fun pickingAnotherCodexModelRewritesTheInsightsWithIt() {
         useSignedInCodex()
         rule.onNodeWithTag("tab_insights").performClick()
-        waitUntilGeneratedBy("Written by Codex (codex-auto-review)")
+        waitUntilGeneratedBy("Written by Codex")
 
         rule.onNodeWithTag("tab_ai_setup").performClick()
         rule.onNodeWithTag("ai_setup_list").performScrollToNode(hasTestTag("codex_card"))
@@ -137,7 +138,7 @@ class AiFeaturesE2ETest {
         rule.onNodeWithTag("codex_model_gpt-fake-mini").performClick()
 
         rule.onNodeWithTag("tab_insights").performClick()
-        waitUntilGeneratedBy("Written by Codex (gpt-fake-mini)")
+        waitUntilGeneratedBy("Written by Codex")
     }
 
     @Test fun codexModelListThatFailedToLoadIsRetriedWhenAiSetupIsShownAgain() {
@@ -146,11 +147,24 @@ class AiFeaturesE2ETest {
         rule.onNodeWithTag("ai_setup_list").performScrollToNode(hasTestTag("codex_card"))
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("codex_models_error").fetchSemanticsNodes().isNotEmpty() }
 
-        h.codex.models = listOf("codex-auto-review", "gpt-fake-mini")
+        h.codex.models = listOf("gpt-fake-main", "gpt-fake-mini")
         rule.onNodeWithTag("tab_insights").performClick()
         rule.onNodeWithTag("tab_ai_setup").performClick()
         rule.onNodeWithTag("ai_setup_list").performScrollToNode(hasTestTag("codex_card"))
-        rule.waitUntil(10_000) { rule.onAllNodesWithTag("codex_model_codex-auto-review").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("codex_model_gpt-fake-main").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun whenTheAccountModelListCannotBeLoadedACuratedListCanStillBePickedAndIsUsed() {
+        h.codex.models = emptyList()
+        h.codex.fallback = listOf("gpt-curated-a", "gpt-curated-b")
+        useSignedInCodex()
+        rule.onNodeWithTag("ai_setup_list").performScrollToNode(hasTestTag("codex_card"))
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("codex_models_fallback").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("ai_setup_list").performScrollToNode(hasTestTag("codex_model_gpt-curated-b"))
+        rule.onNodeWithTag("codex_model_gpt-curated-a").assertIsSelected()
+        rule.onNodeWithTag("codex_model_gpt-curated-b").performClick()
+        rule.waitUntil(10_000) { h.codex.selectedModel.value == "gpt-curated-b" }
+        rule.onNodeWithTag("codex_model_gpt-curated-b").assertIsSelected()
     }
 
     @Test fun switchingToCodexUsesCodexWhenSignedInAndFallsBackWhenNot() {
@@ -167,7 +181,7 @@ class AiFeaturesE2ETest {
         h.codexClient.approved = true
         h.codexAuth.startSignIn()
         rule.waitUntil(10_000) { h.codexAuth.isSignedIn }
-        waitUntilGeneratedBy("Written by Codex (codex-auto-review)")
+        waitUntilGeneratedBy("Written by Codex")
         assertInsightTextShown("Rewritten by Codex.")
 
         // Back to on-device.

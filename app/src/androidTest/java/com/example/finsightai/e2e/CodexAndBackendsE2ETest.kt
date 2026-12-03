@@ -155,25 +155,30 @@ class CodexAndBackendsE2ETest {
     @Test fun afterSignInCodexWritesInsightsAndSimulatorTextAndTheAccountModelCanBeChanged() {
         pickBackend(BackendChoice.CODEX)
         signInThroughTheUi()
-        waitForStatus("Writing insights with Codex (codex-auto-review)")
-        insightsWrittenBy("Codex (codex-auto-review)")
+        waitForStatus("Writing insights with Codex (gpt-fake-main)")
+        insightsWrittenBy("Codex")
 
         rule.openTab("simulator")
         rule.scrollToTag("simulator_list", "sim_ai_explanation")
         rule.waitForTag("sim_generated_by", 15_000)
+        // Plain attribution: no internal model id and no account email.
+        assertEquals("✨ Written by Codex", rule.textOf("sim_generated_by"))
 
         rule.openTab("ai_setup")
         rule.scrollUntilTag("ai_setup_list", "codex_model_gpt-fake-mini")
-        rule.scrollToTag("ai_setup_list", "codex_model_codex-auto-review").assertIsSelected()
+        rule.scrollToTag("ai_setup_list", "codex_model_gpt-fake-main").assertIsSelected()
         rule.scrollToTag("ai_setup_list", "codex_model_gpt-fake-mini").performClick()
         waitForStatus("Writing insights with Codex (gpt-fake-mini)")
-        insightsWrittenBy("Codex (gpt-fake-mini)")
+        insightsWrittenBy("Codex")
+        // The new choice is what the next requests use, without signing in again.
+        rule.waitUntil(10_000) { app.codex.requestedModels.lastOrNull() == "gpt-fake-mini" }
+        assertTrue(app.codexAuth.state.value is CodexAuthState.SignedIn)
     }
 
     @Test fun signingOutOfCodexRestoresTheRulesTextAndKeepsTheBackendChoice() {
         pickBackend(BackendChoice.CODEX)
         signInThroughTheUi()
-        insightsWrittenBy("Codex (codex-auto-review)")
+        insightsWrittenBy("Codex")
 
         rule.openTab("ai_setup")
         rule.scrollToTag("ai_setup_list", "codex_sign_out").performClick()
@@ -186,7 +191,7 @@ class CodexAndBackendsE2ETest {
     @Test fun aCodexFailureFallsBackToTheRulesTextShowsWhyAndRecovers() {
         pickBackend(BackendChoice.CODEX)
         signInThroughTheUi()
-        insightsWrittenBy("Codex (codex-auto-review)")
+        insightsWrittenBy("Codex")
 
         // Codex starts failing (e.g. the plan expired): switching away and back makes the app ask it again.
         app.codex.failure = AiBackendException("Codex plan expired")
@@ -201,7 +206,7 @@ class CodexAndBackendsE2ETest {
         app.codex.failure = null
         pickBackend(BackendChoice.ON_DEVICE)
         pickBackend(BackendChoice.CODEX)
-        insightsWrittenBy("Codex (codex-auto-review)")
+        insightsWrittenBy("Codex")
         assertFalse(rule.hasTag("ai_error_line"))
     }
 

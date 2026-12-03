@@ -60,7 +60,7 @@ class CodexTextGeneratorTest {
         gen.select("acct-b")
         val answer = gen.generate(request)
         assertEquals("from acct-b", answer.text)
-        assertEquals("Codex (acct-b) · mark@example.com", answer.by)
+        assertEquals("Codex", answer.by)
         assertEquals(listOf("acct-b"), tried)
         assertEquals("Codex (acct-b) · mark@example.com", gen.describe())
     }
@@ -72,7 +72,7 @@ class CodexTextGeneratorTest {
         gen.select("acct-b")
         val answer = gen.generate(request)
         assertEquals(listOf("acct-b", "acct-a"), tried)
-        assertEquals("Codex (acct-a) · mark@example.com", answer.by)
+        assertEquals("Codex", answer.by)
     }
 
     @Test fun choiceSurvivesARestartWithTheSameStorage() = runBlocking {
@@ -135,7 +135,73 @@ class CodexTextGeneratorTest {
         val gen = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS)
         assertEquals(emptyList<String>(), gen.availableModels())
         assertEquals(null, gen.selectedModel.value)
-        assertEquals("Codex (${CodexTextGenerator.DEFAULT_MODELS.first()}) · mark@example.com", gen.generate(request).by)
+        assertEquals("Codex", gen.generate(request).by)
+    }
+
+    @Test fun hiddenInternalModelsAreNeverOfferedAndTheListFollowsServerPriority() = runBlocking {
+        server.on(FakeCodexServer.MODELS) {
+            Reply(200, """{"models":[
+                {"slug":"codex-auto-review","display_name":"Codex Auto Review","visibility":"hide","priority":1,"supported_in_api":true},
+                {"slug":"gpt-late","visibility":"list","priority":9,"supported_in_api":true},
+                {"slug":"gpt-early","visibility":"list","priority":2,"supported_in_api":true},
+                {"slug":"gpt-not-in-api","visibility":"list","priority":3,"supported_in_api":false},
+                {"slug":"gpt-reserve","visibility":"hide","priority":4}
+            ]}""")
+        }
+        val tried = mutableListOf<String>()
+        server.on(FakeCodexServer.RESPONSES) { r -> tried.add(modelOf(r)); Reply(200, sse("ok"), "text/event-stream") }
+        val gen = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS)
+        assertEquals(listOf("gpt-early", "gpt-late"), gen.availableModels())
+        assertEquals("gpt-early", gen.selectedModel.value)
+        gen.select("codex-auto-review")
+        assertEquals("a hidden model cannot be chosen", "gpt-early", gen.selectedModel.value)
+        gen.generate(request)
+        assertEquals(listOf("gpt-early"), tried)
+    }
+
+    @Test fun textIsAttributedToPlainCodexWithNoAccountEmailOrModelId() = runBlocking {
+        serveAccountModels("gpt-secret-id")
+        val gen = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS)
+        gen.availableModels()
+        val by = gen.generate(request).by
+        assertEquals("Codex", by)
+        assertFalse(by.contains("@"))
+        assertFalse(by.contains("gpt-secret-id"))
+    }
+
+    @Test fun whenTheListCannotBeLoadedTheCuratedModelsCanBePickedAndTheChoiceIsSavedAndUsed() = runBlocking {
+        server.on(FakeCodexServer.MODELS) { Reply(500, """{"detail":"boom"}""") }
+        val tried = mutableListOf<String>()
+        server.on(FakeCodexServer.RESPONSES) { r -> tried.add(modelOf(r)); Reply(200, sse("ok"), "text/event-stream") }
+        val kv = com.example.finsightai.llm.InMemoryKeyValueStore()
+        val gen = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS, preference = CodexModelPreference(kv))
+        assertEquals(emptyList<String>(), gen.availableModels())
+        assertEquals(CodexTextGenerator.DEFAULT_MODELS, gen.fallbackModels)
+
+        val choice = CodexTextGenerator.DEFAULT_MODELS[1]
+        gen.select("not-a-curated-model")
+        assertEquals(null, gen.selectedModel.value)
+        gen.select(choice)
+        assertEquals(choice, gen.selectedModel.value)
+        gen.generate(request)
+        assertEquals("the choice is used without reconnecting", listOf(choice), tried)
+
+        val restarted = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS, preference = CodexModelPreference(kv))
+        restarted.availableModels()
+        assertEquals("the choice survives a restart while the list is still unavailable", choice, restarted.selectedModel.value)
+    }
+
+    @Test fun changingTheModelNeedsNoReconnect() = runBlocking {
+        val tried = serveAccountModels("acct-a", "acct-b")
+        val gen = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS)
+        gen.availableModels()
+        gen.generate(request)
+        gen.select("acct-b")
+        gen.generate(request)
+        gen.select("acct-a")
+        gen.generate(request)
+        assertEquals(listOf("acct-a", "acct-b", "acct-a"), tried)
+        assertEquals(0, server.count(FakeCodexServer.OAUTH_TOKEN))
     }
 
     private fun sse(vararg deltas: String) =
@@ -244,7 +310,7 @@ class CodexTextGeneratorTest {
         }
         val gen = signedInGenerator(models = CodexTextGenerator.DEFAULT_MODELS)
         assertEquals("Codex · mark@example.com", gen.describe())
-        assertEquals("Codex (codex-auto-review) · mark@example.com", gen.generate(request).by)
+        assertEquals("Codex", gen.generate(request).by)
         assertEquals("listed", gen.generate(request).text)
         assertEquals(listOf("codex-auto-review", "codex-auto-review"), tried)
         assertEquals(1, server.count(FakeCodexServer.MODELS))

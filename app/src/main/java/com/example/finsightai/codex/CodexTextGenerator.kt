@@ -1,5 +1,6 @@
 package com.example.finsightai.codex
 
+import com.example.finsightai.ai.AiAttribution
 import com.example.finsightai.ai.GeneratedText
 import com.example.finsightai.ai.backend.AiBackendException
 import com.example.finsightai.ai.backend.AiRequest
@@ -10,6 +11,7 @@ import java.net.SocketTimeoutException
 import java.util.UUID
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -33,7 +35,9 @@ import kotlinx.serialization.json.putJsonObject
  *
  * Models are tried in this order: the user's choice ([selectedModel], the account's first model
  * by default), the last one that worked, the rest of the models the backend lists for the
- * signed-in account (`GET /models`, cached per account), then [models] as a fallback.
+ * signed-in account (`GET /models`, cached per account; internal "hide" models are left out), then
+ * [models] as a fallback. When the list cannot be loaded the user picks from [models] instead.
+ * The text carries only the plain "Codex" attribution, never the account email or a model id.
  */
 class CodexTextGenerator(
     private val auth: CodexAuthManager,
@@ -53,7 +57,15 @@ class CodexTextGenerator(
     private class AccountModels(val accountId: String?, val slugs: List<String>, val fetchFailed: Boolean)
 
     @Serializable private data class ModelList(val models: List<ModelEntry> = emptyList())
-    @Serializable private data class ModelEntry(val slug: String? = null)
+    @Serializable private data class ModelEntry(
+        val slug: String? = null,
+        /** "list" for models Codex offers to pick; "hide" for internal ones such as the auto-review model. */
+        val visibility: String? = null,
+        val priority: Int? = null,
+        @SerialName("supported_in_api") val supportedInApi: Boolean? = null,
+    ) {
+        val pickable get() = !slug.isNullOrBlank() && (visibility == null || visibility == "list") && supportedInApi != false
+    }
 
     override val selectedModel get() = preference.selected
 
@@ -65,10 +77,14 @@ class CodexTextGenerator(
         return try { listedModels() } catch (_: AiBackendException) { emptyList() }
     }
 
+    override val fallbackModels: List<String> get() = models
+
     override fun select(model: String) {
-        val listed = accountModels ?: return
-        if (model !in listed.slugs) return
-        preference.select(listed.accountId, model)
+        val signedIn = auth.state.value as? CodexAuthState.SignedIn ?: return
+        val listed = accountModels?.takeIf { it.slugs.isNotEmpty() }
+        // The account's own list when we have it; otherwise the curated fallback shown in its place.
+        if (model !in (listed?.slugs ?: models)) return
+        preference.select(listed?.accountId ?: signedIn.accountId, model)
         workingModel = null
     }
 
@@ -83,6 +99,7 @@ class CodexTextGenerator(
         return label(signedIn, workingModel)
     }
 
+    /** Detailed status for AI Setup, where the user manages their own account. Not for text shown elsewhere. */
     private fun label(signedIn: CodexAuthState.SignedIn?, model: String?): String {
         val who = signedIn?.let { it.email ?: it.planType } ?: "ChatGPT"
         return model?.let { "Codex ($it) · $who" } ?: "Codex · $who"
@@ -98,7 +115,7 @@ class CodexTextGenerator(
                 try {
                     val text = attempt(request, model, useInstructionsField)
                     workingModel = model
-                    return GeneratedText(text, label(auth.state.value as? CodexAuthState.SignedIn, model))
+                    return GeneratedText(text, AiAttribution.CODEX)
                 } catch (e: ShapeRejected) {
                     lastError = e.asBackend()
                     if (e.about == Rejected.INSTRUCTIONS && !useInstructionsField) continue
@@ -130,7 +147,11 @@ class CodexTextGenerator(
                 result = fetchModelList(creds)
             }
             if (result.status in 200..299) {
-                json.decodeFromString(ModelList.serializer(), result.body).models.mapNotNull { it.slug?.takeIf(String::isNotBlank) }
+                json.decodeFromString(ModelList.serializer(), result.body).models
+                    .filter { it.pickable }
+                    .sortedBy { it.priority ?: Int.MAX_VALUE }
+                    .mapNotNull { it.slug }
+                    .distinct()
             } else {
                 CodexLog.w("codex model list unavailable (HTTP ${result.status})")
                 null
@@ -299,6 +320,6 @@ class CodexTextGenerator(
 
     companion object {
         /** Catalogue slugs from the Codex CLI's bundled model list, most conservative wire shape first. */
-        val DEFAULT_MODELS = listOf("gpt-5.5", "gpt-6.1-terra")
+        val DEFAULT_MODELS = listOf("gpt-6.1-sol", "gpt-6.1-terra", "gpt-5.6-terra", "gpt-5.5")
     }
 }

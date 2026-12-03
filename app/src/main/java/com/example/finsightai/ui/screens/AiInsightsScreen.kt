@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.finsightai.ai.AiAttribution
 import com.example.finsightai.model.AiInsight
 import com.example.finsightai.model.InsightType
 import com.example.finsightai.model.Severity
@@ -131,7 +132,7 @@ fun AiInsightsScreen(
                     val writtenBy = insights.firstNotNullOfOrNull { it.generatedBy }
                     val statusLine = when {
                         aiStatus.working -> "Rewriting with ${aiStatus.backendLabel}…"
-                        writtenBy != null -> "Written by $writtenBy"
+                        writtenBy != null -> "Written by ${AiAttribution.plain(writtenBy)}"
                         aiStatus.backendLabel != null -> "Using ${aiStatus.backendLabel}"
                         else -> null
                     }
@@ -362,7 +363,7 @@ private fun InsightCard(insight: AiInsight) {
             )
             if (insight.generatedBy != null) {
                 Text(
-                    text = "✨ Written by ${insight.generatedBy}",
+                    text = "✨ Written by ${AiAttribution.plain(insight.generatedBy)}",
                     modifier = Modifier.testTag("insight_generated_by_${insight.id}"),
                     style = MaterialTheme.typography.labelSmall.copy(color = BrightEmerald)
                 )
