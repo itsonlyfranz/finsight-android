@@ -3,6 +3,7 @@ package com.example.finsightai.e2e
 import android.content.Context
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.finsightai.AiServices
+import com.example.finsightai.ai.AiAttribution
 import com.example.finsightai.ai.GeneratedText
 import com.example.finsightai.ai.backend.AiRequest
 import com.example.finsightai.ai.backend.BackendChoice
@@ -95,7 +96,9 @@ class FakeRuntime : OnDeviceRuntime {
 
 /** Codex with the network faked: [models] stands in for the account's `/models` list; the choice logic is real. */
 class FakeCodexGenerator(private val auth: CodexAuthManager, private val preference: CodexModelPreference) : CodexBackend {
-    @Volatile var models: List<String> = listOf("codex-auto-review", "gpt-fake-mini")
+    /** The model the user had chosen at the time of each request, to prove a choice is used for requests. */
+    val requestedModels = java.util.concurrent.CopyOnWriteArrayList<String>()
+    @Volatile var models: List<String> = listOf("gpt-fake-main", "gpt-fake-mini")
     override val id = "codex"
     override val selectedModel get() = preference.selected
     private fun account() = (auth.state.value as? CodexAuthState.SignedIn)?.accountId
@@ -104,7 +107,12 @@ class FakeCodexGenerator(private val auth: CodexAuthManager, private val prefere
         preference.resolve(account(), models)
         return models
     }
-    override fun select(model: String) { if (model in models) preference.select(account(), model) }
+    /** The curated list offered while [models] cannot be loaded; empty means no fallback picker. */
+    @Volatile var fallback: List<String> = emptyList()
+    override val fallbackModels get() = fallback
+    override fun select(model: String) {
+        if (model in models || (models.isEmpty() && model in fallback)) preference.select(account(), model)
+    }
     override fun forget() = preference.forget()
     override suspend fun describe(): String? = if (auth.isSignedIn) "Codex (${preference.selected.value ?: "fake"})" else null
     override suspend fun isReady() = auth.isSignedIn
@@ -113,7 +121,8 @@ class FakeCodexGenerator(private val auth: CodexAuthManager, private val prefere
     override suspend fun generate(request: AiRequest): GeneratedText {
         availableModels()
         failure?.let { throw it }
-        return GeneratedText("INSIGHT: Rewritten by Codex.\nACTION: Follow the Codex plan.", "Codex (${preference.selected.value})")
+        requestedModels.add(preference.selected.value ?: "none")
+        return GeneratedText("INSIGHT: Rewritten by Codex.\nACTION: Follow the Codex plan.", AiAttribution.CODEX)
     }
 }
 

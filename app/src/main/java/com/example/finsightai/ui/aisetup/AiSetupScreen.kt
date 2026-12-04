@@ -338,15 +338,23 @@ private fun CodexModelPicker(viewModel: AiSetupViewModel) {
         )
         is CodexModelsUi.Loaded -> Column {
             Text("Model", style = MaterialTheme.typography.titleSmall.copy(color = TextPrimary, fontWeight = FontWeight.Bold))
+            if (!m.fromAccount) {
+                Text(
+                    "Could not load your account's models, so these common ones are listed. Your choice is kept and used for requests.",
+                    modifier = Modifier.testTag("codex_models_fallback"),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextMuted)
+                )
+            }
+            val current = selected?.takeIf { it in m.models } ?: m.models.first()
             m.models.forEach { slug ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .selectable(selected = selected == slug, role = Role.RadioButton, onClick = { viewModel.selectCodexModel(slug) })
+                        .selectable(selected = current == slug, role = Role.RadioButton, onClick = { viewModel.selectCodexModel(slug) })
                         .testTag("codex_model_$slug")
                 ) {
-                    RadioButton(selected = selected == slug, onClick = null)
+                    RadioButton(selected = current == slug, onClick = null)
                     Text(slug, color = TextPrimary)
                 }
             }

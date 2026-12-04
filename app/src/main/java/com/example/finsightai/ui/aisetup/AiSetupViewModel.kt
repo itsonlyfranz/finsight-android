@@ -45,7 +45,8 @@ data class ActiveDownload(val spec: ModelSpec, val state: DownloadUi)
 sealed interface CodexModelsUi {
     data object Hidden : CodexModelsUi
     data object Loading : CodexModelsUi
-    data class Loaded(val models: List<String>) : CodexModelsUi
+    /** [fromAccount] is false when the account's list could not be loaded and [models] is the curated fallback. */
+    data class Loaded(val models: List<String>, val fromAccount: Boolean = true) : CodexModelsUi
     data object Unavailable : CodexModelsUi
 }
 
@@ -201,13 +202,20 @@ class AiSetupViewModel(private val services: AiServices) : ViewModel() {
     private suspend fun loadCodexModels() {
         _codexModels.value = CodexModelsUi.Loading
         val models = services.codex.availableModels()
-        _codexModels.value = if (models.isEmpty()) CodexModelsUi.Unavailable else CodexModelsUi.Loaded(models)
+        val fallback = services.codex.fallbackModels
+        _codexModels.value = when {
+            models.isNotEmpty() -> CodexModelsUi.Loaded(models)
+            fallback.isNotEmpty() -> CodexModelsUi.Loaded(fallback, fromAccount = false)
+            else -> CodexModelsUi.Unavailable
+        }
         _effective.value = services.router.effective()
     }
 
     /** Retries loading the account's models when the last attempt failed (called when AI Setup is shown). */
     fun retryCodexModelsIfUnavailable() {
-        if (_codexModels.value != CodexModelsUi.Unavailable || !services.codexAuth.isSignedIn) return
+        val current = _codexModels.value
+        val failed = current == CodexModelsUi.Unavailable || (current as? CodexModelsUi.Loaded)?.fromAccount == false
+        if (!failed || !services.codexAuth.isSignedIn) return
         viewModelScope.launch { loadCodexModels() }
     }
 

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.LinearProgressIndicator
+import com.example.finsightai.ai.AiAttribution
 import com.example.finsightai.model.GoalProjection
 import com.example.finsightai.model.SavingsGoal
 import com.example.finsightai.model.SimulationResult
@@ -452,7 +453,7 @@ private fun ProjectionColumnItem(
 }
 
 @Composable
-private fun AiContextCard(aiExplanation: String, generatedBy: String? = null) {
+internal fun AiContextCard(aiExplanation: String, generatedBy: String? = null) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -502,7 +503,7 @@ private fun AiContextCard(aiExplanation: String, generatedBy: String? = null) {
                 )
                 if (generatedBy != null) {
                     Text(
-                        text = "✨ Written by $generatedBy",
+                        text = "✨ Written by ${AiAttribution.plain(generatedBy)}",
                         modifier = Modifier.testTag("sim_generated_by"),
                         style = MaterialTheme.typography.labelSmall.copy(color = BrightEmerald)
                     )
@@ -599,7 +600,7 @@ private fun FinancialGoalsCountdownSection(
 }
 
 @Composable
-private fun SavingsGoalCountdownItem(projection: GoalProjection, onEdit: () -> Unit) {
+internal fun SavingsGoalCountdownItem(projection: GoalProjection, onEdit: () -> Unit) {
     val goal = projection.goal
     val percentInt = (projection.progressPercentage * 100).roundToInt()
 
@@ -696,7 +697,9 @@ private fun SavingsGoalCountdownItem(projection: GoalProjection, onEdit: () -> U
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = EmeraldContainer,
-                modifier = Modifier.border(1.dp, EmeraldBorder, RoundedCornerShape(8.dp))
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, EmeraldBorder, RoundedCornerShape(8.dp))
             ) {
                 Row(
                     modifier = Modifier
@@ -720,13 +723,15 @@ private fun SavingsGoalCountdownItem(projection: GoalProjection, onEdit: () -> U
                         )
                     )
                 }
-                projection.aiContext?.let { context ->
-                    Text(
-                        text = context,
-                        modifier = Modifier.testTag("goal_ai_context_${projection.goal.id}"),
-                        style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
-                    )
-                }
+            }
+
+            // Below the badge, never inside it: the badge's content is a Box, so a sibling would be drawn on top of the badge text.
+            projection.aiContext?.let { context ->
+                Text(
+                    text = context,
+                    modifier = Modifier.testTag("goal_ai_context_${projection.goal.id}"),
+                    style = MaterialTheme.typography.bodySmall.copy(color = TextSecondary)
+                )
             }
         }
     }

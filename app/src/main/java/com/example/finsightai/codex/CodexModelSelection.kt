@@ -18,7 +18,10 @@ interface CodexModelSelection {
     /** The account's models in server order; empty when signed out or the list cannot be loaded (asked again next time). */
     suspend fun availableModels(): List<String>
 
-    /** Makes [model] (one of [availableModels]) the first choice for the next request. */
+    /** Curated models offered in the picker when the account's own list cannot be loaded. */
+    val fallbackModels: List<String> get() = emptyList()
+
+    /** Makes [model] (one of [availableModels], or of [fallbackModels] when that is empty) the first choice for the next request. */
     fun select(model: String)
 
     /** Drops the saved choice, e.g. on sign-out. */

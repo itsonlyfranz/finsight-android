@@ -215,9 +215,9 @@ class AiSetupE2ETest {
 
     @Test fun codexModelPickerDefaultsToFirstModelAndPersistsTheChoice() {
         signInToCodex()
-        waitForTag("codex_model_codex-auto-review")
-        scrollTo("codex_model_codex-auto-review")
-        rule.onNodeWithTag("codex_model_codex-auto-review").assertIsSelected()
+        waitForTag("codex_model_gpt-fake-main")
+        scrollTo("codex_model_gpt-fake-main")
+        rule.onNodeWithTag("codex_model_gpt-fake-main").assertIsSelected()
         rule.onNodeWithTag("codex_model_gpt-fake-mini").assertIsNotSelected()
 
         rule.onNodeWithTag("codex_model_gpt-fake-mini").performClick()
@@ -233,11 +233,11 @@ class AiSetupE2ETest {
     @Test fun savedCodexModelThatTheAccountNoLongerOffersFallsBackToTheFirst() {
         CodexModelPreference(h.codexSettings).select("acct", "retired-model")
         signInToCodex()
-        waitForTag("codex_model_codex-auto-review")
-        scrollTo("codex_model_codex-auto-review")
-        rule.waitForNode(hasTestTag("codex_model_codex-auto-review") and isSelected(), 5_000)
+        waitForTag("codex_model_gpt-fake-main")
+        scrollTo("codex_model_gpt-fake-main")
+        rule.waitForNode(hasTestTag("codex_model_gpt-fake-main") and isSelected(), 5_000)
         rule.onAllNodesWithTag("codex_model_retired-model").assertCountEquals(0)
-        assertEquals("codex-auto-review", CodexModelPreference(h.codexSettings).resolve("acct", h.codex.models))
+        assertEquals("gpt-fake-main", CodexModelPreference(h.codexSettings).resolve("acct", h.codex.models))
     }
 
     @Test fun codexSignOutForgetsTheModelChoice() {
@@ -250,7 +250,7 @@ class AiSetupE2ETest {
         rule.onNodeWithTag("codex_sign_out").performClick()
         waitForTag("codex_sign_in")
         rule.waitUntil(5_000) { h.codex.selectedModel.value == null }
-        assertEquals("codex-auto-review", CodexModelPreference(h.codexSettings).resolve("acct", h.codex.models))
+        assertEquals("gpt-fake-main", CodexModelPreference(h.codexSettings).resolve("acct", h.codex.models))
     }
 
     @Test fun codexSignInCanBeCancelled() {
